@@ -4,7 +4,7 @@ from db import engine
 
 from typing import Annotated, Literal
 from fastapi import Query
-from services import search_dishes, place_order
+from services import search_for_user, place_order
 
 from fastapi import HTTPException
 from services import add_to_cart, view_cart, clear_cart, preview_order
@@ -77,36 +77,39 @@ def logout(token: str = Depends(current_token)):
     delete_token(token)
     return {"status": "logged out"}
 
+def current_user(token: str = Depends(current_token)):
+    return get_user_id(token)
+
 @app.get("/search")
-def search(city: str, diet: Diet, max_price: int,
-           allergens: Annotated[list[Allergen], Query()] = []):
-    return search_dishes(city, diet, allergens, max_price)
+def search(max_price: int | None = None, user_id: int = Depends(current_user)):
+    return search_for_user(user_id, max_price)
 
 @app.post("/cart")
-def add(dish_id: str, quantity: Annotated[int, Query(ge=1, le=20)] = 1):
+def add(dish_id: str, quantity: Annotated[int, Query(ge=1, le=20)] = 1,
+        user_id: int = Depends(current_user)):
     try:
-        return add_to_cart(1, dish_id, quantity)
+        return add_to_cart(user_id, dish_id, quantity)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 @app.get("/cart")
-def cart():
-    return view_cart(1)
+def cart(user_id: int = Depends(current_user)):
+    return view_cart(user_id)
 
 @app.delete("/cart")
-def empty_cart():
-    return clear_cart(1)
+def empty_cart(user_id: int = Depends(current_user)):
+    return clear_cart(user_id)
 
 @app.post("/preview")
-def preview():
+def preview(user_id: int = Depends(current_user)):
     try:
-        return preview_order(1)
+        return preview_order(user_id)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 @app.post("/order")
-def order(confirmation_id: str):
+def order(confirmation_id: str, user_id: int = Depends(current_user)):
     try:
-        return place_order(1, confirmation_id)
+        return place_order(user_id, confirmation_id)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))

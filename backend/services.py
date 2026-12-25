@@ -39,6 +39,14 @@ def search_dishes(city, diet, allergens, max_price):
         rows = session.execute(query.order_by(Dish.rating.desc()).limit(5))
         return [dict(row._mapping) for row in rows]
     
+def search_for_user(user_id, max_price=None):
+    with Session(engine) as session:
+        user = session.get(User, user_id)
+        city, diet, allergens, budget = user.city, user.diet, user.allergens, user.budget
+    if max_price is None:
+        max_price = budget
+    return search_dishes(city, diet, allergens, max_price)
+    
 def dish_problem(user, dish):
     if set(dish.allergens) & set(user.allergens):
         return "Contains one of your allergens"
