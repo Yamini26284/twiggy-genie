@@ -4,10 +4,10 @@ from db import engine
 
 from typing import Annotated, Literal
 from fastapi import Query
-from services import search_dishes
+from services import search_dishes, place_order
 
 from fastapi import HTTPException
-from services import add_to_cart, view_cart, clear_cart
+from services import add_to_cart, view_cart, clear_cart, preview_order
 
 app = FastAPI()
 
@@ -51,3 +51,17 @@ def cart():
 @app.delete("/cart")
 def empty_cart():
     return clear_cart(1)
+
+@app.post("/preview")
+def preview():
+    try:
+        return preview_order(1)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+@app.post("/order")
+def order(confirmation_id: str):
+    try:
+        return place_order(1, confirmation_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
