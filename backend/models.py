@@ -40,6 +40,7 @@ class Dish(Base):
     
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = (UniqueConstraint("email", name="uq_users_email"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str]
@@ -47,6 +48,18 @@ class User(Base):
     diet: Mapped[str]
     allergens: Mapped[list[str]] = mapped_column(ARRAY(String))
     budget: Mapped[int]
+    email: Mapped[str | None]
+    password_hash: Mapped[str | None]
+    address: Mapped[str | None]
+    lat: Mapped[float | None]
+    lng: Mapped[float | None]
+
+class AuthToken(Base):
+    __tablename__ = "auth_tokens"
+
+    token_hash: Mapped[str] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     
 class CartItem(Base):
     __tablename__ = "cart_items"
