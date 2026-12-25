@@ -9,6 +9,11 @@ from services import search_dishes, place_order
 from fastapi import HTTPException
 from services import add_to_cart, view_cart, clear_cart, preview_order
 
+from fastapi import Depends
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from pydantic import BaseModel, EmailStr, Field
+from auth import sign_up, log_in, delete_token, get_user_id
+
 app = FastAPI()
 
 @app.get("/health")
@@ -31,6 +36,46 @@ def list_restaurants(city: str):
     
 Diet = Literal["veg", "jain", "eggetarian", "nonveg"]
 Allergen = Literal["dairy", "gluten", "soy", "peanut", "tree_nut", "egg", "shellfish"]
+
+class SignupIn(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    name: str = Field(min_length=1)
+    city: str
+    diet: Diet
+    allergens: list[Allergen] = []
+    budget: int = Field(gt=0)
+    address: str
+
+class LoginIn(BaseModel):
+    email: EmailStr
+    password: str
+
+bearer = HTTPBearer(auto_error=False)
+
+def current_token(creds: HTTPAuthorizationCredentials | None = Depends(bearer)):
+    if creds is None or get_user_id(creds.credentials) is None:
+        raise HTTPException(status_code=401, detail="Not logged in")
+    return creds.credentials
+
+@app.post("/signup")
+def signup(data: SignupIn):
+    try:
+        return {"token": sign_up(**data.model_dump())}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+@app.post("/login")
+def login(data: LoginIn):
+    try:
+        return {"token": log_in(data.email, data.password)}
+    except ValueError as e:
+        raise HTTPException(status_code=401, detail=str(e))
+
+@app.post("/logout")
+def logout(token: str = Depends(current_token)):
+    delete_token(token)
+    return {"status": "logged out"}
 
 @app.get("/search")
 def search(city: str, diet: Diet, max_price: int,

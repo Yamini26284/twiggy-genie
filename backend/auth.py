@@ -9,6 +9,10 @@ from sqlalchemy.orm import Session
 from db import engine
 from models import AuthToken
 
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from models import User
+
 hasher = PasswordHasher()
 
 def hash_password(password):
@@ -47,3 +51,24 @@ def delete_token(token):
         if row:
             session.delete(row)
             session.commit()
+            
+def sign_up(email, password, name, city, diet, allergens, budget, address):
+    with Session(engine) as session:
+        user = User(email=email.lower(), password_hash=hash_password(password),
+                    name=name, city=city, diet=diet, allergens=allergens,
+                    budget=budget, address=address)
+        session.add(user)
+        try:
+            session.commit()
+        except IntegrityError:
+            raise ValueError("Email already registered")
+        user_id = user.id
+    return create_token(user_id)
+
+def log_in(email, password):
+    with Session(engine) as session:
+        user = session.scalar(select(User).where(User.email == email.lower()))
+        if user is None or not verify_password(user.password_hash, password):
+            raise ValueError("Wrong email or password")
+        user_id = user.id
+    return create_token(user_id)
