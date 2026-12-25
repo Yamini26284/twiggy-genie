@@ -6,6 +6,9 @@ from typing import Annotated, Literal
 from fastapi import Query
 from services import search_dishes
 
+from fastapi import HTTPException
+from services import add_to_cart, view_cart, clear_cart
+
 app = FastAPI()
 
 @app.get("/health")
@@ -33,3 +36,18 @@ Allergen = Literal["dairy", "gluten", "soy", "peanut", "tree_nut", "egg", "shell
 def search(city: str, diet: Diet, max_price: int,
            allergens: Annotated[list[Allergen], Query()] = []):
     return search_dishes(city, diet, allergens, max_price)
+
+@app.post("/cart")
+def add(dish_id: str, quantity: Annotated[int, Query(ge=1, le=20)] = 1):
+    try:
+        return add_to_cart(1, dish_id, quantity)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+@app.get("/cart")
+def cart():
+    return view_cart(1)
+
+@app.delete("/cart")
+def empty_cart():
+    return clear_cart(1)
