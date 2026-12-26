@@ -5,6 +5,7 @@ from db import engine
 from typing import Annotated, Literal
 from fastapi import Query
 from services import search_for_user, place_order
+from services import view_profile, update_profile
 
 from fastapi import HTTPException
 from services import add_to_cart, view_cart, clear_cart, preview_order
@@ -50,6 +51,16 @@ class SignupIn(BaseModel):
 class LoginIn(BaseModel):
     email: EmailStr
     password: str
+
+class ProfileIn(BaseModel):
+    name: str = Field(min_length=1)
+    city: str
+    diet: Diet
+    allergens: list[Allergen]
+    budget: int = Field(gt=0)
+    address: str
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lng: float | None = Field(default=None, ge=-180, le=180)
 
 bearer = HTTPBearer(auto_error=False)
 
@@ -113,3 +124,11 @@ def order(confirmation_id: str, user_id: int = Depends(current_user)):
         return place_order(user_id, confirmation_id)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+@app.get("/profile")
+def profile(user_id: int = Depends(current_user)):
+    return view_profile(user_id)
+
+@app.put("/profile")
+def edit_profile(data: ProfileIn, user_id: int = Depends(current_user)):
+    return update_profile(user_id, data.model_dump())

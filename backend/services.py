@@ -54,6 +54,14 @@ def dish_problem(user, dish):
         return "Does not match your diet"
     return None
 
+def item_problem(session, user, dish):
+    restaurant = session.get(Restaurant, dish.restaurant_id)
+    if not restaurant.is_open:
+        return "Restaurant is closed"
+    if restaurant.city != user.city:
+        return "Restaurant is not in your city"
+    return dish_problem(user, dish)
+
 def view_cart(user_id):
     with Session(engine) as session:
         rows = session.execute(
@@ -107,9 +115,7 @@ def preview_order(user_id):
         user = session.get(User, user_id)
         for item in cart["items"]:
             dish = session.get(Dish, item["id"])
-            if not session.get(Restaurant, dish.restaurant_id).is_open:
-                raise ValueError("Restaurant is closed")
-            problem = dish_problem(user, dish)
+            problem = item_problem(session, user, dish)
             if problem:
                 raise ValueError(problem)
 
@@ -143,9 +149,7 @@ def place_order(user_id, confirmation_id):
             user = session.get(User, user_id)
             for item in conf.items:
                 dish = session.get(Dish, item["id"])
-                if not session.get(Restaurant, dish.restaurant_id).is_open:
-                    raise ValueError("Restaurant is closed")
-                problem = dish_problem(user, dish)
+                problem = item_problem(session, user, dish)
                 if problem:
                     raise ValueError(problem)
 
@@ -156,3 +160,18 @@ def place_order(user_id, confirmation_id):
             session.commit()
 
         return {"order_id": order.id, "status": order.status, "total": order.total}
+    
+PROFILE_FIELDS = ["name", "email", "city", "diet", "allergens", "budget", "address", "lat", "lng"]
+
+def view_profile(user_id):
+    with Session(engine) as session:
+        user = session.get(User, user_id)
+        return {field: getattr(user, field) for field in PROFILE_FIELDS}
+
+def update_profile(user_id, data):
+    with Session(engine) as session:
+        user = session.get(User, user_id)
+        for field, value in data.items():
+            setattr(user, field, value)
+        session.commit()
+    return view_profile(user_id)
