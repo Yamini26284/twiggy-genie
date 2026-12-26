@@ -231,3 +231,27 @@ def update_profile(user_id, data):
             setattr(user, field, value)
         session.commit()
     return view_profile(user_id)
+
+def get_menu(user_id, restaurant_id):
+    with Session(engine) as session:
+        user = session.get(User, user_id)
+        restaurant = session.get(Restaurant, restaurant_id)
+        if restaurant is None:
+            raise ValueError("Restaurant not found")
+        if restaurant.city != user.city:
+            raise ValueError("Restaurant is not in your city")
+
+        dishes = session.scalars(
+            select(Dish).where(Dish.restaurant_id == restaurant_id).order_by(Dish.id)
+        )
+        return {
+            "restaurant_id": restaurant.id,
+            "name": restaurant.name,
+            "is_open": is_open_now(restaurant),
+            "dishes": [
+                {"id": d.id, "name": d.name, "price": d.price, "rating": d.rating,
+                 "spice_level": d.spice_level, "allergens": d.allergens,
+                 "blocked_reason": dish_problem(user, d)}
+                for d in dishes
+            ],
+        }

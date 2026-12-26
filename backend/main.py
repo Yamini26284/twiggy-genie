@@ -9,6 +9,7 @@ from services import view_profile, update_profile
 
 from fastapi import HTTPException
 from services import add_to_cart, view_cart, clear_cart, preview_order
+from services import get_menu 
 
 from fastapi import Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -105,6 +106,13 @@ def search(min_rating: float | None = None, filters: dict = Depends(search_filte
 def restaurants(min_rating: float | None = None, filters: dict = Depends(search_filters),
                 user_id: int = Depends(current_user)):
     return search_restaurants(user_id, min_rating, **filters)
+
+@app.get("/restaurants/{restaurant_id}/menu")
+def menu(restaurant_id: str, user_id: int = Depends(current_user)):
+    try:
+        return get_menu(user_id, restaurant_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 @app.post("/cart")
 def add(dish_id: str, quantity: Annotated[int, Query(ge=1, le=20)] = 1,
