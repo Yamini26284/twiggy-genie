@@ -89,3 +89,5 @@ class Order(Base):
     total: Mapped[int]
     status: Mapped[str]
     placed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    prep_minutes: Mapped[int | None]
+    eta_minutes: Mapped[int | None]

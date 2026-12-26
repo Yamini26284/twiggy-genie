@@ -1,8 +1,8 @@
+import os
 from sqlalchemy import select, delete
 from sqlalchemy.orm import Session
 from db import engine
 from models import Dish, Restaurant, User, CartItem, Confirmation, Order
-
 import secrets
 from datetime import datetime, timedelta, timezone
 from math import radians, sin, cos, asin, sqrt, ceil
@@ -28,7 +28,7 @@ def is_open_now(restaurant, now=None):
     if not restaurant.is_open:
         return False
     start, end = [t.strip() for t in restaurant.open_hours.split("-")]
-    now = now or datetime.now(IST).strftime("%H:%M")
+    now = now or os.getenv("FAKE_TIME") or datetime.now(IST).strftime("%H:%M")
     if start <= end:
         return start <= now < end
     return now >= start or now < end  # crosses midnight
@@ -41,6 +41,37 @@ def distance_km(lat1, lng1, lat2, lng2):
 def eta_minutes(prep_minutes, km):
     return prep_minutes + ceil(km * 3)
 
+def user_location(user, restaurants):
+    if user.lat is not None and user.lng is not None:
+        return user.lat, user.lng
+    return (sum(r.lat for r in restaurants) / len(restaurants),
+            sum(r.lng for r in restaurants) / len(restaurants))
+
+def current_status(order):
+    if order.status == "CANCELLED":
+        return "CANCELLED"
+    speed = float(os.getenv("SIM_SPEED", "1"))
+    minutes = (datetime.now(timezone.utc) - order.placed_at).total_seconds() / 60 * speed
+    prep, eta = order.prep_minutes or 20, order.eta_minutes or 35  # defaults for old orders
+    if minutes < 1:
+        return "PLACED"
+    if minutes < 2:
+        return "ACCEPTED"
+    if minutes < prep:
+        return "PREPARING"
+    if minutes < eta:
+        return "OUT_FOR_DELIVERY"
+    return "DELIVERED"
+
+def track_order(user_id, order_id):
+    with Session(engine) as session:
+        order = session.get(Order, order_id)
+        if order is None or order.user_id != user_id:
+            raise ValueError("Order not found")
+        return {"order_id": order.id, "status": current_status(order), "items": order.items,
+                "total": order.total, "eta_minutes": order.eta_minutes,
+                "placed_at": order.placed_at}
+
 def find_dishes(user_id, max_price=None, cuisine=None, q=None, veg_only=False,
                 max_eta=None, max_spice=None):
     with Session(engine) as session:
@@ -49,10 +80,7 @@ def find_dishes(user_id, max_price=None, cuisine=None, q=None, veg_only=False,
         by_id = {r.id: r for r in restaurants}
         open_ids = [r.id for r in restaurants if is_open_now(r)]
 
-        lat, lng = user.lat, user.lng
-        if lat is None or lng is None:
-            lat = sum(r.lat for r in restaurants) / len(restaurants)
-            lng = sum(r.lng for r in restaurants) / len(restaurants)
+        lat, lng = user_location(user, restaurants)
 
         query = (
             select(Dish.id, Dish.name, Dish.price, Dish.spice_level, Dish.allergens,
@@ -236,13 +264,21 @@ def place_order(user_id, confirmation_id):
                 if problem:
                     raise ValueError(problem)
 
+            dishes = [session.get(Dish, item["id"]) for item in conf.items]
+            restaurant = session.get(Restaurant, dishes[0].restaurant_id)
+            nearby = session.scalars(select(Restaurant).where(Restaurant.city == user.city)).all()
+            lat, lng = user_location(user, nearby)
+            prep = max(d.prep_minutes for d in dishes)
+            eta = eta_minutes(prep, distance_km(lat, lng, restaurant.lat, restaurant.lng))
+
             order = Order(user_id=user_id, confirmation_id=conf.id, items=conf.items,
-                          total=conf.total, status="PLACED", placed_at=now)
+                          total=conf.total, status="PLACED", placed_at=now,
+                          prep_minutes=prep, eta_minutes=eta)
             session.add(order)
             session.execute(delete(CartItem).where(CartItem.user_id == user_id))
             session.commit()
 
-        return {"order_id": order.id, "status": order.status, "total": order.total}
+        return {"order_id": order.id, "status": current_status(order), "total": order.total}
     
 PROFILE_FIELDS = ["name", "email", "city", "diet", "allergens", "budget", "address", "lat", "lng"]
 

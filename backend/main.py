@@ -5,7 +5,7 @@ from db import engine
 from typing import Annotated, Literal
 from fastapi import Query
 from services import search_for_user, search_restaurants, place_order
-from services import view_profile, update_profile
+from services import view_profile, update_profile, track_order
 
 from fastapi import HTTPException
 from services import add_to_cart, view_cart, clear_cart, preview_order
@@ -158,6 +158,13 @@ def order(confirmation_id: str, user_id: int = Depends(current_user)):
         return place_order(user_id, confirmation_id)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+@app.get("/orders/{order_id}")
+def track(order_id: int, user_id: int = Depends(current_user)):
+    try:
+        return track_order(user_id, order_id)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
 
 @app.get("/profile")
 def profile(user_id: int = Depends(current_user)):
