@@ -5,6 +5,7 @@ from models import Dish, Restaurant, User, CartItem, Confirmation, Order
 
 import secrets
 from datetime import datetime, timedelta, timezone
+from math import radians, sin, cos, asin, sqrt, ceil
 
 DIETS = {
     "veg": ["veg"],
@@ -32,42 +33,63 @@ def is_open_now(restaurant, now=None):
         return start <= now < end
     return now >= start or now < end  # crosses midnight
 
-def search_dishes(city, diet, allergens, max_price):
+def distance_km(lat1, lng1, lat2, lng2):
+    dlat, dlng = radians(lat2 - lat1), radians(lng2 - lng1)
+    a = sin(dlat / 2) ** 2 + cos(radians(lat1)) * cos(radians(lat2)) * sin(dlng / 2) ** 2
+    return 6371 * 2 * asin(sqrt(a))
+
+def eta_minutes(prep_minutes, km):
+    return prep_minutes + ceil(km * 3)
+
+def search_dishes(city, diet, allergens, max_price, lat=None, lng=None):
     with Session(engine) as session:
         restaurants = session.scalars(select(Restaurant).where(Restaurant.city == city)).all()
+        by_id = {r.id: r for r in restaurants}
         open_ids = [r.id for r in restaurants if is_open_now(r)]
-    query = (
-        select(
-            Dish.id,
-            Dish.name,
-            Dish.price,
-            Dish.spice_level,
-            Dish.allergens,
-            Restaurant.name.label("restaurant"),
-        )
-        .join(Restaurant)
-        .where(
-            Restaurant.city == city,
-            Restaurant.id.in_(open_ids),
-            Dish.veg_type.in_(DIETS[diet]),
-            Dish.price <= max_price,
-            ~Dish.allergens.overlap(allergens),
-        )
-    )
-    if diet == "jain":
-        query = query.where(Dish.jain_friendly)
 
-    with Session(engine) as session:
+        if lat is None or lng is None:
+            lat = sum(r.lat for r in restaurants) / len(restaurants)
+            lng = sum(r.lng for r in restaurants) / len(restaurants)
+
+        query = (
+            select(
+                Dish.id,
+                Dish.name,
+                Dish.price,
+                Dish.spice_level,
+                Dish.allergens,
+                Dish.prep_minutes,
+                Dish.restaurant_id,
+                Restaurant.name.label("restaurant"),
+            )
+            .join(Restaurant)
+            .where(
+                Restaurant.id.in_(open_ids),
+                Dish.veg_type.in_(DIETS[diet]),
+                Dish.price <= max_price,
+                ~Dish.allergens.overlap(allergens),
+            )
+        )
+        if diet == "jain":
+            query = query.where(Dish.jain_friendly)
+
         rows = session.execute(query.order_by(Dish.rating.desc()).limit(5))
-        return [dict(row._mapping) for row in rows]
-    
+        results = [dict(row._mapping) for row in rows]
+
+    for item in results:
+        r = by_id[item["restaurant_id"]]
+        km = distance_km(lat, lng, r.lat, r.lng)
+        item["eta_minutes"] = eta_minutes(item.pop("prep_minutes"), km)
+    return results
+
 def search_for_user(user_id, max_price=None):
     with Session(engine) as session:
         user = session.get(User, user_id)
         city, diet, allergens, budget = user.city, user.diet, user.allergens, user.budget
+        lat, lng = user.lat, user.lng
     if max_price is None:
         max_price = budget
-    return search_dishes(city, diet, allergens, max_price)
+    return search_dishes(city, diet, allergens, max_price, lat, lng)
     
 def dish_problem(user, dish):
     if set(dish.allergens) & set(user.allergens):
