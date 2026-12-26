@@ -72,3 +72,12 @@ def log_in(email, password):
             raise ValueError("Wrong email or password")
         user_id = user.id
     return create_token(user_id)
+
+def create_eval_user(diet, allergens, city, budget):
+    with Session(engine) as session:
+        user = User(name="Eval user", diet=diet, allergens=allergens,
+                    city=city, budget=budget)
+        session.add(user)
+        session.commit()
+        user_id = user.id
+    return create_token(user_id)

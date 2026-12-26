@@ -13,7 +13,7 @@ from services import add_to_cart, view_cart, clear_cart, preview_order
 from fastapi import Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, EmailStr, Field
-from auth import sign_up, log_in, delete_token, get_user_id
+from auth import sign_up, log_in, delete_token, get_user_id, create_eval_user
 
 app = FastAPI()
 
@@ -61,6 +61,12 @@ class ProfileIn(BaseModel):
     address: str
     lat: float | None = Field(default=None, ge=-90, le=90)
     lng: float | None = Field(default=None, ge=-180, le=180)
+    
+class EvalTokenIn(BaseModel):
+    diet: Diet
+    allergens: list[Allergen]
+    city: str
+    budget: int = Field(gt=0)
 
 bearer = HTTPBearer(auto_error=False)
 
@@ -132,3 +138,7 @@ def profile(user_id: int = Depends(current_user)):
 @app.put("/profile")
 def edit_profile(data: ProfileIn, user_id: int = Depends(current_user)):
     return update_profile(user_id, data.model_dump())
+
+@app.post("/api/eval/token")
+def eval_token(data: EvalTokenIn):
+    return {"token": create_eval_user(**data.model_dump())}
