@@ -41,55 +41,71 @@ def distance_km(lat1, lng1, lat2, lng2):
 def eta_minutes(prep_minutes, km):
     return prep_minutes + ceil(km * 3)
 
-def search_dishes(city, diet, allergens, max_price, lat=None, lng=None):
+def find_dishes(user_id, max_price=None, cuisine=None, q=None, veg_only=False,
+                max_eta=None, max_spice=None):
     with Session(engine) as session:
-        restaurants = session.scalars(select(Restaurant).where(Restaurant.city == city)).all()
+        user = session.get(User, user_id)
+        restaurants = session.scalars(select(Restaurant).where(Restaurant.city == user.city)).all()
         by_id = {r.id: r for r in restaurants}
         open_ids = [r.id for r in restaurants if is_open_now(r)]
 
+        lat, lng = user.lat, user.lng
         if lat is None or lng is None:
             lat = sum(r.lat for r in restaurants) / len(restaurants)
             lng = sum(r.lng for r in restaurants) / len(restaurants)
 
         query = (
-            select(
-                Dish.id,
-                Dish.name,
-                Dish.price,
-                Dish.spice_level,
-                Dish.allergens,
-                Dish.prep_minutes,
-                Dish.restaurant_id,
-                Restaurant.name.label("restaurant"),
-            )
+            select(Dish.id, Dish.name, Dish.price, Dish.spice_level, Dish.allergens,
+                   Dish.rating, Dish.prep_minutes, Dish.restaurant_id,
+                   Restaurant.name.label("restaurant"))
             .join(Restaurant)
             .where(
                 Restaurant.id.in_(open_ids),
-                Dish.veg_type.in_(DIETS[diet]),
-                Dish.price <= max_price,
-                ~Dish.allergens.overlap(allergens),
+                Dish.veg_type.in_(DIETS[user.diet]),
+                Dish.price <= (user.budget if max_price is None else max_price),
+                ~Dish.allergens.overlap(user.allergens),
             )
         )
-        if diet == "jain":
+        if user.diet == "jain":
             query = query.where(Dish.jain_friendly)
+        if veg_only:
+            query = query.where(Dish.veg_type == "veg")
+        if cuisine:
+            query = query.where(Restaurant.cuisine.ilike(f"%{cuisine}%"))
+        if q:
+            query = query.where(Dish.name.ilike(f"%{q}%"))
+        if max_spice is not None:
+            query = query.where(Dish.spice_level <= max_spice)
 
-        rows = session.execute(query.order_by(Dish.rating.desc()).limit(5))
+        rows = session.execute(query.order_by(Dish.rating.desc(), Dish.id))
         results = [dict(row._mapping) for row in rows]
 
     for item in results:
         r = by_id[item["restaurant_id"]]
-        km = distance_km(lat, lng, r.lat, r.lng)
-        item["eta_minutes"] = eta_minutes(item.pop("prep_minutes"), km)
+        item["eta_minutes"] = eta_minutes(item.pop("prep_minutes"), distance_km(lat, lng, r.lat, r.lng))
+    if max_eta is not None:
+        results = [i for i in results if i["eta_minutes"] <= max_eta]
     return results
 
-def search_for_user(user_id, max_price=None):
+def search_for_user(user_id, min_rating=None, **filters):
+    results = find_dishes(user_id, **filters)
+    if min_rating is not None:
+        results = [i for i in results if i["rating"] >= min_rating]
+    return results[:5]
+
+def search_restaurants(user_id, min_rating=None, **filters):
+    dishes = find_dishes(user_id, **filters)
+    etas = {}
+    for d in dishes:
+        rid = d["restaurant_id"]
+        etas[rid] = min(etas.get(rid, d["eta_minutes"]), d["eta_minutes"])
     with Session(engine) as session:
-        user = session.get(User, user_id)
-        city, diet, allergens, budget = user.city, user.diet, user.allergens, user.budget
-        lat, lng = user.lat, user.lng
-    if max_price is None:
-        max_price = budget
-    return search_dishes(city, diet, allergens, max_price, lat, lng)
+        query = select(Restaurant).where(Restaurant.id.in_(list(etas)))
+        if min_rating is not None:
+            query = query.where(Restaurant.rating >= min_rating)
+        return [{"id": r.id, "name": r.name, "cuisine": r.cuisine, "rating": r.rating,
+                 "eta_minutes": etas[r.id]}
+                for r in session.scalars(query.order_by(Restaurant.rating.desc()).limit(5))]
     
 def dish_problem(user, dish):
     if set(dish.allergens) & set(user.allergens):

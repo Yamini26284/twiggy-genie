@@ -4,7 +4,7 @@ from db import engine
 
 from typing import Annotated, Literal
 from fastapi import Query
-from services import search_for_user, place_order
+from services import search_for_user, search_restaurants, place_order
 from services import view_profile, update_profile
 
 from fastapi import HTTPException
@@ -26,15 +26,6 @@ def health():
 def db_check():
     with engine.connect() as conn:
         return {"result": conn.execute(text("SELECT 1")).scalar()}
-
-@app.get("/restaurants")
-def list_restaurants(city: str):
-    with engine.connect() as conn:
-        rows = conn.execute(
-            text("SELECT id, name, cuisine, rating FROM restaurants WHERE city = :city LIMIT 5"),
-            {"city": city},
-        )
-        return [dict(row._mapping) for row in rows]
     
 Diet = Literal["veg", "jain", "eggetarian", "nonveg"]
 Allergen = Literal["dairy", "gluten", "soy", "peanut", "tree_nut", "egg", "shellfish"]
@@ -99,9 +90,21 @@ def logout(token: str = Depends(current_token)):
 def current_user(token: str = Depends(current_token)):
     return get_user_id(token)
 
+def search_filters(max_price: int | None = None, cuisine: str | None = None,
+                   q: str | None = None, veg_only: bool = False, max_eta: int | None = None,
+                   max_spice: Annotated[int | None, Query(ge=0, le=5)] = None):
+    return {"max_price": max_price, "cuisine": cuisine, "q": q, "veg_only": veg_only,
+            "max_eta": max_eta, "max_spice": max_spice}
+
 @app.get("/search")
-def search(max_price: int | None = None, user_id: int = Depends(current_user)):
-    return search_for_user(user_id, max_price)
+def search(min_rating: float | None = None, filters: dict = Depends(search_filters),
+           user_id: int = Depends(current_user)):
+    return search_for_user(user_id, min_rating, **filters)
+
+@app.get("/restaurants")
+def restaurants(min_rating: float | None = None, filters: dict = Depends(search_filters),
+                user_id: int = Depends(current_user)):
+    return search_restaurants(user_id, min_rating, **filters)
 
 @app.post("/cart")
 def add(dish_id: str, quantity: Annotated[int, Query(ge=1, le=20)] = 1,
