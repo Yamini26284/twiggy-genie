@@ -318,3 +318,16 @@ def get_menu(user_id, restaurant_id):
                 for d in dishes
             ],
         }
+
+def cancel_order(user_id, order_id):
+    with Session(engine) as session:
+        order = session.get(Order, order_id, with_for_update=True)
+        if order is None or order.user_id != user_id:
+            raise ValueError("Order not found")
+        status = current_status(order)
+        if status != "CANCELLED":
+            if status not in ("PLACED", "ACCEPTED"):
+                raise ValueError("Too late to cancel, the order is already " + status)
+            order.status = "CANCELLED"
+            session.commit()
+    return track_order(user_id, order_id)

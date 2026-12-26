@@ -9,7 +9,7 @@ from services import view_profile, update_profile, track_order
 
 from fastapi import HTTPException
 from services import add_to_cart, view_cart, clear_cart, preview_order
-from services import get_menu 
+from services import get_menu, cancel_order
 from services import set_quantity, remove_item
 
 from fastapi import Depends
@@ -165,6 +165,13 @@ def track(order_id: int, user_id: int = Depends(current_user)):
         return track_order(user_id, order_id)
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
+    
+@app.post("/orders/{order_id}/cancel")
+def cancel(order_id: int, user_id: int = Depends(current_user)):
+    try:
+        return cancel_order(user_id, order_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 @app.get("/profile")
 def profile(user_id: int = Depends(current_user)):
