@@ -10,6 +10,7 @@ from services import view_profile, update_profile
 from fastapi import HTTPException
 from services import add_to_cart, view_cart, clear_cart, preview_order
 from services import get_menu 
+from services import set_quantity, remove_item
 
 from fastapi import Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -130,6 +131,20 @@ def cart(user_id: int = Depends(current_user)):
 def empty_cart(user_id: int = Depends(current_user)):
     return clear_cart(user_id)
 
+@app.put("/cart/{dish_id}")
+def change_quantity(dish_id: str, quantity: int, user_id: int = Depends(current_user)):
+    try:
+        return set_quantity(user_id, dish_id, quantity)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+@app.delete("/cart/{dish_id}")
+def remove(dish_id: str, user_id: int = Depends(current_user)):
+    try:
+        return remove_item(user_id, dish_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    
 @app.post("/preview")
 def preview(user_id: int = Depends(current_user)):
     try:

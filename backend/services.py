@@ -133,6 +133,8 @@ def view_cart(user_id):
     return {"items": items, "total": sum(i["price"] * i["quantity"] for i in items)}
 
 def add_to_cart(user_id, dish_id, quantity):
+    if quantity < 1:
+        raise ValueError("Quantity must be at least 1")
     with Session(engine) as session:
         user = session.get(User, user_id)
         dish = session.get(Dish, dish_id)
@@ -160,6 +162,31 @@ def add_to_cart(user_id, dish_id, quantity):
 def clear_cart(user_id):
     with Session(engine) as session:
         session.execute(delete(CartItem).where(CartItem.user_id == user_id))
+        session.commit()
+    return view_cart(user_id)
+
+def set_quantity(user_id, dish_id, quantity):
+    if not 1 <= quantity <= 20:
+        raise ValueError("Quantity must be between 1 and 20")
+    with Session(engine) as session:
+        item = session.scalar(select(CartItem).where(
+            CartItem.user_id == user_id, CartItem.dish_id == dish_id))
+        if item is None:
+            raise ValueError("Dish is not in your cart")
+        user = session.get(User, user_id)
+        problem = item_problem(session, user, session.get(Dish, dish_id))
+        if problem:
+            raise ValueError(problem)
+        item.quantity = quantity
+        session.commit()
+    return view_cart(user_id)
+
+def remove_item(user_id, dish_id):
+    with Session(engine) as session:
+        result = session.execute(delete(CartItem).where(
+            CartItem.user_id == user_id, CartItem.dish_id == dish_id))
+        if result.rowcount == 0:
+            raise ValueError("Dish is not in your cart")
         session.commit()
     return view_cart(user_id)
 
