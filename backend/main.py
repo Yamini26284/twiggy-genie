@@ -12,7 +12,8 @@ from services import add_to_cart, view_cart, clear_cart, preview_order
 
 from fastapi import Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, AfterValidator
+from services import normalize_city
 from auth import sign_up, log_in, delete_token, get_user_id, create_eval_user
 
 app = FastAPI()
@@ -37,12 +38,13 @@ def list_restaurants(city: str):
     
 Diet = Literal["veg", "jain", "eggetarian", "nonveg"]
 Allergen = Literal["dairy", "gluten", "soy", "peanut", "tree_nut", "egg", "shellfish"]
+City = Annotated[str, AfterValidator(normalize_city)]
 
 class SignupIn(BaseModel):
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
     name: str = Field(min_length=1)
-    city: str
+    city: City
     diet: Diet
     allergens: list[Allergen] = []
     budget: int = Field(gt=0)
@@ -54,7 +56,7 @@ class LoginIn(BaseModel):
 
 class ProfileIn(BaseModel):
     name: str = Field(min_length=1)
-    city: str
+    city: City
     diet: Diet
     allergens: list[Allergen]
     budget: int = Field(gt=0)
@@ -65,7 +67,7 @@ class ProfileIn(BaseModel):
 class EvalTokenIn(BaseModel):
     diet: Diet
     allergens: list[Allergen]
-    city: str
+    city: City
     budget: int = Field(gt=0)
 
 bearer = HTTPBearer(auto_error=False)

@@ -13,7 +13,29 @@ DIETS = {
     "nonveg": ["veg", "egg", "nonveg"],
 }
 
+def normalize_city(city):
+    with Session(engine) as session:
+        cities = session.scalars(select(Restaurant.city).distinct()).all()
+    for known in cities:
+        if known.lower() == city.strip().lower():
+            return known
+    raise ValueError(f"Unknown city. Choose from: {', '.join(sorted(cities))}")
+
+IST = timezone(timedelta(hours=5, minutes=30))
+
+def is_open_now(restaurant, now=None):
+    if not restaurant.is_open:
+        return False
+    start, end = [t.strip() for t in restaurant.open_hours.split("-")]
+    now = now or datetime.now(IST).strftime("%H:%M")
+    if start <= end:
+        return start <= now < end
+    return now >= start or now < end  # crosses midnight
+
 def search_dishes(city, diet, allergens, max_price):
+    with Session(engine) as session:
+        restaurants = session.scalars(select(Restaurant).where(Restaurant.city == city)).all()
+        open_ids = [r.id for r in restaurants if is_open_now(r)]
     query = (
         select(
             Dish.id,
@@ -26,7 +48,7 @@ def search_dishes(city, diet, allergens, max_price):
         .join(Restaurant)
         .where(
             Restaurant.city == city,
-            Restaurant.is_open,
+            Restaurant.id.in_(open_ids),
             Dish.veg_type.in_(DIETS[diet]),
             Dish.price <= max_price,
             ~Dish.allergens.overlap(allergens),
@@ -56,7 +78,7 @@ def dish_problem(user, dish):
 
 def item_problem(session, user, dish):
     restaurant = session.get(Restaurant, dish.restaurant_id)
-    if not restaurant.is_open:
+    if not is_open_now(restaurant):
         return "Restaurant is closed"
     if restaurant.city != user.city:
         return "Restaurant is not in your city"
@@ -78,15 +100,11 @@ def add_to_cart(user_id, dish_id, quantity):
         dish = session.get(Dish, dish_id)
         if dish is None:
             raise ValueError("Dish not found")
-        restaurant = session.get(Restaurant, dish.restaurant_id)
-        if not restaurant.is_open:
-            raise ValueError("Restaurant is closed")
-        if restaurant.city != user.city:
-            raise ValueError("Restaurant is not in your city")
-        problem = dish_problem(user, dish)
+        problem = item_problem(session, user, dish)
         if problem:
             raise ValueError(problem)
-
+        restaurant = session.get(Restaurant, dish.restaurant_id)
+        
         items = session.scalars(select(CartItem).where(CartItem.user_id == user_id)).all()
         if any(session.get(Dish, i.dish_id).restaurant_id != restaurant.id for i in items):
             raise ValueError("Your cart has items from another restaurant")
