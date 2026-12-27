@@ -9,6 +9,7 @@ from typing import Annotated, Literal
 from fastapi import Query
 from services import search_for_user, search_restaurants, place_order
 from services import view_profile, update_profile, track_order
+from services import list_cities
 
 from fastapi import HTTPException
 from services import add_to_cart, view_cart, clear_cart, preview_order
@@ -33,6 +34,10 @@ app = FastAPI(lifespan=lifespan)
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+@app.get("/cities")
+def cities():
+    return list_cities()
 
 @app.get("/db-check")
 def db_check():

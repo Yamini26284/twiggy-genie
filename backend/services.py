@@ -26,6 +26,10 @@ def normalize_city(city):
             return known
     raise ValueError(f"Unknown city. Choose from: {', '.join(sorted(cities))}")
 
+def list_cities():
+    with Session(engine) as session:
+        return sorted(session.scalars(select(Restaurant.city).distinct()).all())
+    
 IST = timezone(timedelta(hours=5, minutes=30))
 
 def is_open_now(restaurant, now=None):

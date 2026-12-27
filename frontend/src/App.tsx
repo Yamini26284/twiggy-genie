@@ -1,19 +1,38 @@
 import { useEffect, useState } from 'react'
+import AuthForm from './AuthForm'
+import { api, getToken, setToken } from './api'
+import type { Profile } from './api'
 
 export default function App() {
-  const [status, setStatus] = useState('checking...')
+  const [loggedIn, setLoggedIn] = useState(getToken() !== null)
+  const [profile, setProfile] = useState<Profile | null>(null)
 
   useEffect(() => {
-    fetch('/backend/health')
-      .then((res) => res.json())
-      .then((data) => setStatus(data.status))
-      .catch(() => setStatus('not reachable'))
-  }, [])
+    if (!loggedIn) return
+    api<Profile>('/profile')
+      .then(setProfile)
+      .catch(() => { setToken(null); setLoggedIn(false) }) // expired or bad token
+  }, [loggedIn])
+
+  async function logout() {
+    await api('/logout', 'POST').catch(() => {})
+    setToken(null)
+    setProfile(null)
+    setLoggedIn(false)
+  }
 
   return (
     <main className="mx-auto max-w-md p-8">
       <h1 className="text-3xl font-bold text-orange-600">Twiggy Genie</h1>
-      <p className="mt-4 text-gray-700">Backend: {status}</p>
+      {!loggedIn && <AuthForm onLogin={() => setLoggedIn(true)} />}
+      {loggedIn && profile && (
+        <div className="mt-6 space-y-3">
+          <p>Hello, {profile.name} ({profile.city}, {profile.diet})</p>
+          <button onClick={logout} className="rounded border border-gray-300 px-4 py-2">
+            Log out
+          </button>
+        </div>
+      )}
     </main>
   )
 }
