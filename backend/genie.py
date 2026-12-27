@@ -114,6 +114,8 @@ def build_agent(model, client, mcp_tools, memory=None):
                 if name == "preview_order":
                     emit({"type": "preview", **{k: v for k, v in data.items()
                                                  if k != "confirmation_id"}})
+                elif name == "place_order":
+                    emit({"type": "order", **data})
                 text = json.dumps(data, ensure_ascii=False)
             replies.append(ToolMessage(text, tool_call_id=call["id"], name=name))
         return {"messages": replies, "pending": pending, "seen": seen}

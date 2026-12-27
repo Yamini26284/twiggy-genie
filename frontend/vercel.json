@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/backend/:path*", "destination": "https://twiggy-genie-c7yr.onrender.com/:path*" }
+  ]
+}

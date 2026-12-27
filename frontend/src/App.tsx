@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import AuthForm from './AuthForm'
+import Chat from './Chat'
 import ProfileForm from './ProfileForm'
 import { api, getToken, setToken } from './api'
 import type { Profile } from './api'
@@ -7,12 +8,13 @@ import type { Profile } from './api'
 export default function App() {
   const [loggedIn, setLoggedIn] = useState(getToken() !== null)
   const [profile, setProfile] = useState<Profile | null>(null)
+  const [tab, setTab] = useState<'chat' | 'profile'>('chat')
 
   useEffect(() => {
     if (!loggedIn) return
     api<Profile>('/profile')
       .then(setProfile)
-      .catch(() => { setToken(null); setLoggedIn(false) })
+      .catch(() => { setToken(null); setLoggedIn(false) }) // expired or bad token
   }, [loggedIn])
 
   async function logout() {
@@ -29,10 +31,20 @@ export default function App() {
       {loggedIn && profile && (
         <div className="mt-6 space-y-3">
           <p>Hello, {profile.name} ({profile.city}, {profile.diet})</p>
-          <ProfileForm profile={profile} onSaved={setProfile} />
-          <button onClick={logout} className="rounded border border-gray-300 px-4 py-2">
-            Log out
-          </button>
+          <nav className="flex gap-4">
+            <button onClick={() => setTab('chat')} className={tab === 'chat' ? 'font-bold' : ''}>
+              Chat
+            </button>
+            <button onClick={() => setTab('profile')} className={tab === 'profile' ? 'font-bold' : ''}>
+              Profile
+            </button>
+            <button onClick={logout} className="ml-auto text-gray-600">Log out</button>
+          </nav>
+          {/* both stay loaded, so switching tabs keeps the chat */}
+          <div className={tab === 'chat' ? '' : 'hidden'}><Chat /></div>
+          <div className={tab === 'profile' ? '' : 'hidden'}>
+            <ProfileForm profile={profile} onSaved={setProfile} />
+          </div>
         </div>
       )}
     </main>
