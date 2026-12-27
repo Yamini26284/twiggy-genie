@@ -153,9 +153,10 @@ def preview(user_id: int = Depends(current_user)):
         raise HTTPException(status_code=400, detail=str(e))
 
 @app.post("/order")
-def order(confirmation_id: str, user_id: int = Depends(current_user)):
+def order(confirmation_id: str, confirm_high_value: bool = False,
+          user_id: int = Depends(current_user)):
     try:
-        return place_order(user_id, confirmation_id)
+        return place_order(user_id, confirmation_id, confirm_high_value)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 

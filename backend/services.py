@@ -14,6 +14,8 @@ DIETS = {
     "nonveg": ["veg", "egg", "nonveg"],
 }
 
+HIGH_VALUE_LIMIT = 2000
+
 def normalize_city(city):
     with Session(engine) as session:
         cities = session.scalars(select(Restaurant.city).distinct()).all()
@@ -240,9 +242,11 @@ def preview_order(user_id):
         session.add(confirmation)
         session.commit()
         return {"confirmation_id": confirmation.id, **cart,
-                "over_budget": cart["total"] > user.budget, "expires_in_minutes": 10}
+                "over_budget": cart["total"] > user.budget,
+                "needs_extra_confirmation": cart["total"] > HIGH_VALUE_LIMIT,
+                "expires_in_minutes": 10}
         
-def place_order(user_id, confirmation_id):
+def place_order(user_id, confirmation_id, confirm_high_value=False):
     with Session(engine) as session:
         conf = session.get(Confirmation, confirmation_id, with_for_update=True)
         if conf is None or conf.user_id != user_id:
@@ -256,7 +260,9 @@ def place_order(user_id, confirmation_id):
             key = lambda i: i["id"]
             if sorted(view_cart(user_id)["items"], key=key) != sorted(conf.items, key=key):
                 raise ValueError("Cart changed, please preview again")
-
+            if conf.total > HIGH_VALUE_LIMIT and not confirm_high_value:
+                raise ValueError(f"Order total ₹{conf.total} is above ₹{HIGH_VALUE_LIMIT}. "
+                                 "Ask the user to confirm again, then retry with confirm_high_value=true")
             user = session.get(User, user_id)
             for item in conf.items:
                 dish = session.get(Dish, item["id"])
