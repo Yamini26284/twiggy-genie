@@ -84,10 +84,9 @@ def find_dishes(user_id, max_price=None, cuisine=None, q=None, veg_only=False,ma
         open_ids = [r.id for r in restaurants if is_open_now(r)]
 
         lat, lng = user_location(user, restaurants)
-
         query = (
             select(Dish.id, Dish.name, Dish.price, Dish.spice_level, Dish.allergens,
-                   Dish.rating, Dish.prep_minutes, Dish.restaurant_id,
+                   Dish.rating, Dish.prep_minutes, Dish.restaurant_id, Dish.veg_type, Dish.jain_friendly,
                    Restaurant.name.label("restaurant"))
             .join(Restaurant)
             .where(
@@ -323,7 +322,7 @@ def get_menu(user_id, restaurant_id):
             "is_open": is_open_now(restaurant),
             "dishes": [
                 {"id": d.id, "name": d.name, "price": d.price, "rating": d.rating,"veg_type": d.veg_type,
-                 "spice_level": d.spice_level, "allergens": d.allergens,
+                "spice_level": d.spice_level, "allergens": d.allergens, "jain_friendly": d.jain_friendly,
                  "blocked_reason": dish_problem(user, d)}
                 for d in dishes
             ],

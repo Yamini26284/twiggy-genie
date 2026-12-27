@@ -13,7 +13,8 @@ from langgraph.graph import END, START, MessagesState, StateGraph
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
-from guardrails import after_tool, check_order
+from guardrails import (after_tool, chat_limits, check_order, dish_problem, dishes_in,
+                        limit_args, limit_result)
 
 SYSTEM = SystemMessage(
     "You are Genie, Twiggy's food ordering assistant. Use the tools for all facts; "
@@ -26,6 +27,7 @@ SYSTEM = SystemMessage(
 
 class State(MessagesState):
     pending: dict | None  # the preview waiting for the user's yes
+    seen: dict  # dish id -> facts from earlier search and menu results
 
 
 def show_preview(data):
@@ -53,6 +55,8 @@ def build_agent(model, client, mcp_tools):
         pending = state.get("pending")
         users = [m for m in state["messages"] if m.type == "human"]
         turn, said = len(users), users[-1].text
+        allergens, diet = chat_limits([m.text for m in users])
+        seen = dict(state.get("seen") or {})
         for call in state["messages"][-1].tool_calls:  # one at a time, in order
             name, args = call["name"], dict(call["args"])
             print(f"  [tool] {name} {args}")
@@ -63,6 +67,19 @@ def build_agent(model, client, mcp_tools):
                 error, pending = check_order(pending, args.get("confirmation_id"), turn, said)
                 # the code decides this flag, never the model
                 args["confirm_high_value"] = bool(pending and pending["high"])
+            if error is None and (allergens or diet):
+                args = limit_args(name, args, allergens, diet)
+                ids = []
+                if name in ("add_to_cart", "update_cart_item"):
+                    ids = [args.get("dish_id")]
+                elif name == "preview_order":
+                    cart = (await client.call_tool("view_cart", {})).structured_content
+                    ids = [item["id"] for item in cart["items"]]
+                for dish_id in ids:
+                    problem = dish_problem(seen.get(dish_id), allergens, diet)
+                    if problem:
+                        error = f"{dish_id}: {problem}"
+                        break
             if error is None:
                 result = await client.call_tool(name, args)
                 if result.is_error:
@@ -72,12 +89,16 @@ def build_agent(model, client, mcp_tools):
                 print(f"  [blocked] {error}")
             else:
                 data = result.structured_content
+                for dish in dishes_in(name, data):
+                    seen[dish["id"]] = {k: dish.get(k) for k in
+                                        ("allergens", "veg_type", "jain_friendly")}
+                data = limit_result(name, data, allergens, diet)
                 pending = after_tool(name, data, pending, turn)
                 if name == "preview_order":
                     show_preview(data)
                 text = json.dumps(data, ensure_ascii=False)
             replies.append(ToolMessage(text, tool_call_id=call["id"], name=name))
-        return {"messages": replies, "pending": pending}
+        return {"messages": replies, "pending": pending, "seen": seen}
 
     def next_step(state):
         return "tools" if state["messages"][-1].tool_calls else END

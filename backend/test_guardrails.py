@@ -1,4 +1,6 @@
-from guardrails import after_tool, check_order, is_yes
+import pytest
+
+from guardrails import after_tool, chat_limits, check_order, dish_problem, is_yes
 
 
 def preview(high=False):
@@ -28,3 +30,24 @@ def test_large_order_needs_two_yes():
 
 def test_cart_change_cancels_approval():
     assert after_tool("add_to_cart", {}, preview(), turn=1) is None
+
+
+@pytest.mark.parametrize("text, allergens, diet", [
+    ("no peanuts please", {"peanut"}, None),
+    ("I'm allergic to nuts", {"peanut", "tree_nut"}, None),
+    ("without dairy or gluten", {"dairy", "gluten"}, None),
+    ("something gluten-free and vegetarian", {"gluten"}, "veg"),
+    ("jain food", set(), "jain"),
+    ("non veg is fine", set(), None),
+    ("no, add the egg curry", set(), None),
+])
+def test_chat_limits(text, allergens, diet):
+    assert chat_limits([text]) == (allergens, diet)
+
+
+def test_unsafe_or_unknown_dish():
+    paneer = {"allergens": ["dairy"], "veg_type": "veg", "jain_friendly": False}
+    assert dish_problem(paneer, {"dairy"}, None)
+    assert dish_problem(paneer, set(), "jain")
+    assert dish_problem(None, {"dairy"}, None)
+    assert dish_problem(paneer, {"peanut"}, "veg") is None

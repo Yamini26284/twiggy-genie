@@ -32,6 +32,8 @@ class Dish(BaseModel):
     spice_level: int
     allergens: list[str]
     eta_minutes: int | None = None
+    veg_type: str
+    jain_friendly: bool
 
 class Restaurant(BaseModel):
     id: str
@@ -52,6 +54,7 @@ class MenuDish(BaseModel):
     spice_level: int
     allergens: list[str]
     veg_type: str
+    jain_friendly: bool
     blocked_reason: str | None
 
 class Menu(BaseModel):
