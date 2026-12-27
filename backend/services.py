@@ -6,6 +6,7 @@ from models import Dish, Restaurant, User, CartItem, Confirmation, Order
 import secrets
 from datetime import datetime, timedelta, timezone
 from math import radians, sin, cos, asin, sqrt, ceil
+from typing import Literal
 
 DIETS = {
     "veg": ["veg"],
@@ -15,6 +16,7 @@ DIETS = {
 }
 
 HIGH_VALUE_LIMIT = 2000
+Allergen = Literal["dairy", "gluten", "soy", "peanut", "tree_nut", "egg", "shellfish"]
 
 def normalize_city(city):
     with Session(engine) as session:
@@ -74,8 +76,7 @@ def track_order(user_id, order_id):
                 "total": order.total, "eta_minutes": order.eta_minutes,
                 "placed_at": order.placed_at}
 
-def find_dishes(user_id, max_price=None, cuisine=None, q=None, veg_only=False,
-                max_eta=None, max_spice=None):
+def find_dishes(user_id, max_price=None, cuisine=None, q=None, veg_only=False,max_eta=None, max_spice=None, min_spice=None, exclude_allergens=None):
     with Session(engine) as session:
         user = session.get(User, user_id)
         restaurants = session.scalars(select(Restaurant).where(Restaurant.city == user.city)).all()
@@ -93,7 +94,7 @@ def find_dishes(user_id, max_price=None, cuisine=None, q=None, veg_only=False,
                 Restaurant.id.in_(open_ids),
                 Dish.veg_type.in_(DIETS[user.diet]),
                 Dish.price <= (user.budget if max_price is None else max_price),
-                ~Dish.allergens.overlap(user.allergens),
+                ~Dish.allergens.overlap(user.allergens + (exclude_allergens or [])),
             )
         )
         if user.diet == "jain":
@@ -106,6 +107,8 @@ def find_dishes(user_id, max_price=None, cuisine=None, q=None, veg_only=False,
             query = query.where(Dish.name.ilike(f"%{q}%"))
         if max_spice is not None:
             query = query.where(Dish.spice_level <= max_spice)
+        if min_spice is not None:
+            query = query.where(Dish.spice_level >= min_spice)
 
         rows = session.execute(query.order_by(Dish.rating.desc(), Dish.id))
         results = [dict(row._mapping) for row in rows]
@@ -124,18 +127,18 @@ def search_for_user(user_id, min_rating=None, **filters):
     return results[:5]
 
 def search_restaurants(user_id, min_rating=None, **filters):
-    dishes = find_dishes(user_id, **filters)
-    etas = {}
-    for d in dishes:
-        rid = d["restaurant_id"]
-        etas[rid] = min(etas.get(rid, d["eta_minutes"]), d["eta_minutes"])
+    matches = {}
+    for d in find_dishes(user_id, **filters):  # already sorted by dish rating
+        matches.setdefault(d["restaurant_id"], []).append(d)
     with Session(engine) as session:
-        query = select(Restaurant).where(Restaurant.id.in_(list(etas)))
+        query = select(Restaurant).where(Restaurant.id.in_(list(matches)))
         if min_rating is not None:
             query = query.where(Restaurant.rating >= min_rating)
+        query = query.order_by(Restaurant.rating.desc(), Restaurant.id).limit(5)
         return [{"id": r.id, "name": r.name, "cuisine": r.cuisine, "rating": r.rating,
-                 "eta_minutes": etas[r.id]}
-                for r in session.scalars(query.order_by(Restaurant.rating.desc()).limit(5))]
+                 "eta_minutes": min(d["eta_minutes"] for d in matches[r.id]),
+                 "dishes": matches[r.id][:3]}
+                for r in session.scalars(query)]
     
 def dish_problem(user, dish):
     if set(dish.allergens) & set(user.allergens):
@@ -319,7 +322,7 @@ def get_menu(user_id, restaurant_id):
             "name": restaurant.name,
             "is_open": is_open_now(restaurant),
             "dishes": [
-                {"id": d.id, "name": d.name, "price": d.price, "rating": d.rating,
+                {"id": d.id, "name": d.name, "price": d.price, "rating": d.rating,"veg_type": d.veg_type,
                  "spice_level": d.spice_level, "allergens": d.allergens,
                  "blocked_reason": dish_problem(user, d)}
                 for d in dishes

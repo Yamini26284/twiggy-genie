@@ -13,7 +13,7 @@ from services import view_profile, update_profile, track_order
 from fastapi import HTTPException
 from services import add_to_cart, view_cart, clear_cart, preview_order
 from services import get_menu, cancel_order
-from services import set_quantity, remove_item
+from services import set_quantity, remove_item, Allergen
 
 from fastapi import Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -38,7 +38,6 @@ def db_check():
         return {"result": conn.execute(text("SELECT 1")).scalar()}
     
 Diet = Literal["veg", "jain", "eggetarian", "nonveg"]
-Allergen = Literal["dairy", "gluten", "soy", "peanut", "tree_nut", "egg", "shellfish"]
 City = Annotated[str, AfterValidator(normalize_city)]
 
 class SignupIn(BaseModel):
