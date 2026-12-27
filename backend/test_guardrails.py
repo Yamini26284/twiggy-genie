@@ -51,3 +51,8 @@ def test_unsafe_or_unknown_dish():
     assert dish_problem(paneer, set(), "jain")
     assert dish_problem(None, {"dairy"}, None)
     assert dish_problem(paneer, {"peanut"}, "veg") is None
+
+def test_mcp_never_returns_descriptions():
+    from mcp_server import Dish, Menu, MenuDish, Restaurant
+    for model in (Dish, Menu, MenuDish, Restaurant):
+        assert "description" not in model.model_fields
