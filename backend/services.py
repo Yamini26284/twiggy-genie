@@ -180,7 +180,7 @@ def add_to_cart(user_id, dish_id, quantity):
         
         items = session.scalars(select(CartItem).where(CartItem.user_id == user_id)).all()
         if any(session.get(Dish, i.dish_id).restaurant_id != restaurant.id for i in items):
-            raise ValueError("Your cart has items from another restaurant")
+            raise ValueError("Your cart has items from another restaurant. Remove them before adding this dish")
 
         existing = next((i for i in items if i.dish_id == dish_id), None)
         if (existing.quantity if existing else 0) + quantity > 20:
@@ -202,11 +202,11 @@ def set_quantity(user_id, dish_id, quantity):
     if not 1 <= quantity <= 20:
         raise ValueError("Quantity must be between 1 and 20")
     with Session(engine) as session:
+        user = session.get(User, user_id, with_for_update=True)  # one at a time per user
         item = session.scalar(select(CartItem).where(
             CartItem.user_id == user_id, CartItem.dish_id == dish_id))
         if item is None:
             raise ValueError("Dish is not in your cart")
-        user = session.get(User, user_id)
         problem = item_problem(session, user, session.get(Dish, dish_id))
         if problem:
             raise ValueError(problem)
