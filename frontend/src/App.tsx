@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import AuthForm from './AuthForm'
+import ProfileForm from './ProfileForm'
 import { api, getToken, setToken } from './api'
 import type { Profile } from './api'
 
@@ -11,7 +12,7 @@ export default function App() {
     if (!loggedIn) return
     api<Profile>('/profile')
       .then(setProfile)
-      .catch(() => { setToken(null); setLoggedIn(false) }) // expired or bad token
+      .catch(() => { setToken(null); setLoggedIn(false) })
   }, [loggedIn])
 
   async function logout() {
@@ -28,6 +29,7 @@ export default function App() {
       {loggedIn && profile && (
         <div className="mt-6 space-y-3">
           <p>Hello, {profile.name} ({profile.city}, {profile.diet})</p>
+          <ProfileForm profile={profile} onSaved={setProfile} />
           <button onClick={logout} className="rounded border border-gray-300 px-4 py-2">
             Log out
           </button>
