@@ -166,7 +166,7 @@ def add_to_cart(user_id, dish_id, quantity):
     if quantity < 1:
         raise ValueError("Quantity must be at least 1")
     with Session(engine) as session:
-        user = session.get(User, user_id)
+        user = session.get(User, user_id, with_for_update=True)
         dish = session.get(Dish, dish_id)
         if dish is None:
             raise ValueError("Dish not found")
@@ -248,6 +248,7 @@ def preview_order(user_id):
         
 def place_order(user_id, confirmation_id, confirm_high_value=False):
     with Session(engine) as session:
+        session.get(User, user_id, with_for_update=True)  # one at a time per user
         conf = session.get(Confirmation, confirmation_id, with_for_update=True)
         if conf is None or conf.user_id != user_id:
             raise ValueError("Invalid confirmation id")
