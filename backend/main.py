@@ -21,6 +21,8 @@ from pydantic import BaseModel, EmailStr, Field, AfterValidator
 from services import normalize_city
 from auth import sign_up, log_in, delete_token, get_user_id, create_eval_user
 
+from chat_api import router as chat_router
+
 @asynccontextmanager
 async def lifespan(app):
     async with mcp.session_manager.run():   # starts and stops MCP with the app
@@ -193,4 +195,5 @@ def edit_profile(data: ProfileIn, user_id: int = Depends(current_user)):
 def eval_token(data: EvalTokenIn):
     return {"token": create_eval_user(**data.model_dump())}
 
+app.include_router(chat_router)
 app.mount("/", mcp_app)   # serves /mcp; this is the last line

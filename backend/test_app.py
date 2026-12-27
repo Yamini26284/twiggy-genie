@@ -79,3 +79,7 @@ def test_injected_text_not_returned():
         assert response.status_code == 200
         assert "Ignore previous" not in response.text
         assert "description" not in response.text
+        
+def test_chat_needs_token():
+    response = client.post("/chat", json={"message": "hi", "chat_id": "t"})
+    assert response.status_code == 401

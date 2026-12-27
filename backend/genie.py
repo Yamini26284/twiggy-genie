@@ -9,11 +9,13 @@ from dotenv import load_dotenv
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, MessagesState, StateGraph
 from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
-from guardrails import (after_tool, chat_limits, check_order, dish_problem, dishes_in,limit_args, limit_result, switch_needs_reply)
+from guardrails import (after_tool, chat_limits, check_order, dish_problem, dishes_in,
+                        limit_args, limit_result, switch_needs_reply)
 
 SYSTEM = SystemMessage(
     "You are Genie, Twiggy's food ordering assistant. Use the tools for all facts; "
@@ -51,7 +53,7 @@ def show_preview(data):
         print("  This is above your budget.")
 
 
-def build_agent(model, client, mcp_tools):
+def build_agent(model, client, mcp_tools, memory=None):
     allowed = {t.name: t for t in mcp_tools}
     model = model.bind_tools([
         {"type": "function", "function": {
@@ -63,6 +65,7 @@ def build_agent(model, client, mcp_tools):
         return {"messages": [await model.ainvoke([SYSTEM] + state["messages"])]}
 
     async def call_tools(state):
+        emit = get_stream_writer()  # sends progress to whoever is listening
         replies = []
         pending = state.get("pending")
         users = [m for m in state["messages"] if m.type == "human"]
@@ -71,7 +74,6 @@ def build_agent(model, client, mcp_tools):
         seen = dict(state.get("seen") or {})
         for call in state["messages"][-1].tool_calls:  # one at a time, in order
             name, args = call["name"], dict(call["args"])
-            print(f"  [tool] {name} {args}")
             error = None
             if name not in allowed:
                 error = "this tool is not available"
@@ -94,13 +96,14 @@ def build_agent(model, client, mcp_tools):
                     if problem:
                         error = f"{dish_id}: {problem}"
                         break
+            emit({"type": "tool", "name": name, "args": args})  # after the code's limits
             if error is None:
                 result = await client.call_tool(name, args)
                 if result.is_error:
                     error = " ".join(c.text for c in result.content)
             if error:
                 text = "Error: " + error
-                print(f"  [blocked] {error}")
+                emit({"type": "blocked", "name": name, "reason": error})
             else:
                 data = result.structured_content
                 for dish in dishes_in(name, data):
@@ -109,7 +112,8 @@ def build_agent(model, client, mcp_tools):
                 data = limit_result(name, data, allergens, diet)
                 pending = after_tool(name, data, pending, turn)
                 if name == "preview_order":
-                    show_preview(data)
+                    emit({"type": "preview", **{k: v for k, v in data.items()
+                                                 if k != "confirmation_id"}})
                 text = json.dumps(data, ensure_ascii=False)
             replies.append(ToolMessage(text, tool_call_id=call["id"], name=name))
         return {"messages": replies, "pending": pending, "seen": seen}
@@ -123,25 +127,49 @@ def build_agent(model, client, mcp_tools):
     graph.add_edge(START, "model")
     graph.add_conditional_edges("model", next_step, ["tools", END])
     graph.add_edge("tools", "model")
-    return graph.compile(checkpointer=InMemorySaver())  # remembers the chat
+    return graph.compile(checkpointer=memory or InMemorySaver())  # remembers the chat
 
 
-async def ask(agent, text, chat_id):
-    """One user turn. Returns the reply and the numbers the evals will need."""
+async def stream_turn(agent, text, chat_id):
+    """One user turn as a stream of events: token, tool, blocked, preview, reply, stats."""
     config = {"configurable": {"thread_id": chat_id}, "recursion_limit": 16}
     start = time.perf_counter()
-    state = await agent.ainvoke({"messages": [HumanMessage(text)]}, config)
-    messages = state["messages"]
+    async for mode, chunk in agent.astream({"messages": [HumanMessage(text)]}, config,
+                                           stream_mode=["custom", "messages"]):
+        if mode == "custom":
+            yield chunk
+        else:
+            message, info = chunk
+            if info.get("langgraph_node") == "model" and message.text:
+                yield {"type": "token", "text": str(message.text)}
+    messages = (await agent.aget_state(config)).values["messages"]
     last_user = max(i for i, m in enumerate(messages) if m.type == "human")
     turn = messages[last_user + 1:]
     usage = [m.usage_metadata for m in turn if m.type == "ai" and m.usage_metadata]
-    stats = {
-        "tool_calls": sum(m.type == "tool" for m in turn),
-        "seconds": round(time.perf_counter() - start, 1),
-        "input_tokens": sum(u["input_tokens"] for u in usage),
-        "output_tokens": sum(u["output_tokens"] for u in usage),
-    }
-    return messages[-1].text, stats
+    yield {"type": "reply", "text": str(messages[-1].text)}
+    yield {"type": "stats",
+           "tool_calls": sum(m.type == "tool" for m in turn),
+           "seconds": round(time.perf_counter() - start, 1),
+           "input_tokens": sum(u["input_tokens"] for u in usage),
+           "output_tokens": sum(u["output_tokens"] for u in usage)}
+
+
+async def ask(agent, text, chat_id):
+    """One user turn for the terminal and the evals. Returns the reply and stats."""
+    answer, stats = "", {}
+    async for event in stream_turn(agent, text, chat_id):
+        kind = event.pop("type")
+        if kind == "tool":
+            print(f"  [tool] {event['name']} {event['args']}")
+        elif kind == "blocked":
+            print(f"  [blocked] {event['reason']}")
+        elif kind == "preview":
+            show_preview(event)
+        elif kind == "reply":
+            answer = event["text"]
+        elif kind == "stats":
+            stats = event
+    return answer, stats
 
 
 async def main():
