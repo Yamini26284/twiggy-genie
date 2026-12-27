@@ -2,7 +2,7 @@
 
 Food ordering across 6 Indian cities, from Twiggy's own chat or any MCP assistant: "spicy under ₹300, in 30 minutes, no peanuts, vegetarian". The model suggests; the code decides what is allowed.
 
-- **Live app:** (https://twiggy-genie-1-60cd.onrender.com/)
+- **Live app:** https://twiggy-genie-1-60cd.onrender.com/
 - **API and docs:** https://twiggy-genie-c7yr.onrender.com/docs
 - **MCP server:** https://twiggy-genie-c7yr.onrender.com/mcp
 
@@ -189,3 +189,15 @@ Genie sends chat messages and tool results to Google's Gemini API. On the unpaid
 ## Stack
 
 Python, FastAPI, SQLAlchemy, Alembic, Neon Postgres, MCP Python SDK, LangGraph, Gemini, React, TypeScript, Vite, Tailwind, Render.
+
+## AI-Assisted Development
+
+AI Assistancts(claude, Gemini) were used throughout the development of Twiggy Genie as development assistants to help with implementation, debugging, understanding technical concepts, and refining code.
+
+However, the overall system design, architecture, technology choices, engineering decisions, and implementation approach were independently determined by me. I was responsible for deciding how the different components interact, defining system behaviour, establishing safety boundaries, and choosing how the application should handle critical operations.
+
+AI-generated suggestions were treated as assistance rather than unquestioned solutions. I reviewed the implementation, made the final decisions, and independently validated each component through unit tests and pytest-based testing. Testing was performed across the individual components to verify their functionality and behaviour.
+
+The most important architectural principle in this project is that **the model suggests, but application code decides**. Critical operations such as authentication, dietary and allergen validation, budget enforcement, cart validation, and order confirmation are enforced through deterministic application logic rather than relying solely on LLM instructions.
+
+The conversational agent is powered by Google's Gemini API. AI tools also assisted during development, but responsibility for the system's design, technical decisions, testing, and final implementation remained with me.
