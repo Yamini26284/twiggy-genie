@@ -2,6 +2,9 @@ from fastapi import FastAPI
 from sqlalchemy import text
 from db import engine
 
+from contextlib import asynccontextmanager
+from mcp_server import mcp, mcp_app
+
 from typing import Annotated, Literal
 from fastapi import Query
 from services import search_for_user, search_restaurants, place_order
@@ -18,7 +21,12 @@ from pydantic import BaseModel, EmailStr, Field, AfterValidator
 from services import normalize_city
 from auth import sign_up, log_in, delete_token, get_user_id, create_eval_user
 
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(app):
+    async with mcp.session_manager.run():   # starts and stops MCP with the app
+        yield
+
+app = FastAPI(lifespan=lifespan)
 
 @app.get("/health")
 def health():
@@ -185,3 +193,5 @@ def edit_profile(data: ProfileIn, user_id: int = Depends(current_user)):
 @app.post("/api/eval/token")
 def eval_token(data: EvalTokenIn):
     return {"token": create_eval_user(**data.model_dump())}
+
+app.mount("/", mcp_app)   # serves /mcp; this is the last line
