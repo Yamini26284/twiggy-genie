@@ -103,7 +103,34 @@ def view_cart() -> Cart:
     """Items and total (rupees) in the user's cart."""
     return Cart(**services.view_cart(current_user_id.get()))
 
+Quantity = Annotated[int, Field(ge=1, le=20)]
 
+@mcp.tool()
+def add_to_cart(dish_id: str, quantity: Quantity = 1) -> Cart:
+    """Add a dish to the cart. This ADDS to any quantity already there. A cart holds
+    one restaurant only, at most 20 of one dish. Returns the updated cart."""
+    try:
+        return Cart(**services.add_to_cart(current_user_id.get(), dish_id, quantity))
+    except ValueError as e:
+        raise ToolError(str(e))
+
+@mcp.tool()
+def update_cart_item(dish_id: str, quantity: Quantity) -> Cart:
+    """Set the quantity of a dish already in the cart, e.g. "make it two" is 2.
+    Returns the updated cart."""
+    try:
+        return Cart(**services.set_quantity(current_user_id.get(), dish_id, quantity))
+    except ValueError as e:
+        raise ToolError(str(e))
+
+@mcp.tool()
+def remove_from_cart(dish_id: str) -> Cart:
+    """Remove one dish from the cart. Returns the updated cart."""
+    try:
+        return Cart(**services.remove_item(current_user_id.get(), dish_id))
+    except ValueError as e:
+        raise ToolError(str(e))
+    
 class RequireToken:
     """Rejects any MCP request without a valid bearer token."""
 
