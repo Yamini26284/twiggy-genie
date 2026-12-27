@@ -93,6 +93,7 @@ def signup(data: SignupIn):
 
 @app.post("/login")
 def login(data: LoginIn):
+    limit(f"login:{data.email.lower()}", 5)
     try:
         return {"token": log_in(data.email, data.password)}
     except ValueError as e:

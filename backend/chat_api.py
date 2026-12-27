@@ -5,6 +5,8 @@ import logging
 import os
 from collections import defaultdict
 
+from ratelimit import limit
+
 import httpx2
 from dotenv import load_dotenv
 from fastapi import APIRouter, Depends, HTTPException
@@ -62,6 +64,8 @@ def chat(data: ChatIn, creds: HTTPAuthorizationCredentials | None = Depends(bear
     user_id = get_user_id(creds.credentials) if creds else None
     if user_id is None:
         raise HTTPException(status_code=401, detail="Not logged in")
+    limit(f"chat:{user_id}", 10)
+    limit("chat:all", 30)  # new test users can't get round the per-user limit
     thread = f"{user_id}:{data.chat_id}"  # users can never see each other's chats
     return StreamingResponse(events(data.message, creds.credentials, thread),
                              media_type="text/event-stream",
