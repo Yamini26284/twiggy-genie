@@ -164,6 +164,25 @@ uv run python eval_check.py
 | 39 | ask | pass |  |
 | 40 | either | pass |  |
 
+## Feature status
+
+| Feature | Status |
+|---|---|
+| Sign up, log in, profile | Done |
+| Search, menus, cart, order lifecycle | Done |
+| MCP server with per-user tokens | Done |
+| Genie chat with preview and "yes" | Done |
+| Code guardrails | Done, see known limits |
+| Evals (40 cases) | Done, 38/40 |
+| Streaming replies and tool trace | Built |
+| Order tracking | Polls every 5 s (no live push) |
+| Preference memory, voice, Hinglish, group orders, suggestions | Not built |
+| CI | Not built |
+
+## Test login
+
+Email: `your mail`
+Password: `<your test password>`
 
 ## Assumptions
 
@@ -190,14 +209,13 @@ Genie sends chat messages and tool results to Google's Gemini API. On the unpaid
 
 Python, FastAPI, SQLAlchemy, Alembic, Neon Postgres, MCP Python SDK, LangGraph, Gemini, React, TypeScript, Vite, Tailwind, Render.
 
-## AI-Assisted Development
+## AI usage log
 
-AI Assistancts(claude, Gemini) were used throughout the development of Twiggy Genie as development assistants to help with implementation, debugging, understanding technical concepts, and refining code.
+| Area | How AI helped | What I did |
+|---|---|---|
+| Design | Suggested options and trade-offs; I made the final calls | Compared with the brief |
+| Code | Helped write and debug it | pytest, live checks, MCP Inspector |
+| Agent and guardrails | Helped write prompts and rules | 40-case eval, attack tests |
+| Docs | Helped draft README and ARCHITECTURE.md | I read them against the code |
 
-However, the overall system design, architecture, technology choices, engineering decisions, and implementation approach were independently determined by me. I was responsible for deciding how the different components interact, defining system behaviour, establishing safety boundaries, and choosing how the application should handle critical operations.
-
-AI-generated suggestions were treated as assistance rather than unquestioned solutions. I reviewed the implementation, made the final decisions, and independently validated each component through unit tests and pytest-based testing. Testing was performed across the individual components to verify their functionality and behaviour.
-
-The most important architectural principle in this project is that **the model suggests, but application code decides**. Critical operations such as authentication, dietary and allergen validation, budget enforcement, cart validation, and order confirmation are enforced through deterministic application logic rather than relying solely on LLM instructions.
-
-The conversational agent is powered by Google's Gemini API. AI tools also assisted during development, but responsibility for the system's design, technical decisions, testing, and final implementation remained with me.
+In the product, Gemini chooses tool calls; code decides whether they are allowed.
