@@ -130,3 +130,13 @@ def limit_result(name, data, allergens, diet):
             {**d, "blocked_reason": d.get("blocked_reason") or dish_problem(d, allergens, diet)}
             for d in data["dishes"]]}
     return data
+
+
+def switch_needs_reply(messages):
+    """True if, since the user last spoke, an add failed because of another restaurant."""
+    for m in reversed(messages):
+        if m.type == "human":
+            return False
+        if m.type == "tool" and "from another restaurant" in m.content:
+            return True
+    return False
